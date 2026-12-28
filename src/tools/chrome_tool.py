@@ -96,6 +96,23 @@ class ChromeTool(BaseTool):
         await self.launch_chrome_url(target_url)
         return f"Playing '{q}' directly on YouTube in Chrome for you, Boss."
 
+    async def close_youtube(self) -> str:
+        """Closes any Google Chrome window currently showing YouTube."""
+        try:
+            result = await asyncio.to_thread(
+                subprocess.run,
+                ["taskkill", "/FI", "WINDOWTITLE eq *YouTube*", "/F"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            if "SUCCESS" in (result.stdout or ""):
+                return "Closed the YouTube window in Chrome for you, Boss."
+            return "No active YouTube window was found to close, Boss."
+        except Exception as e:
+            logger.warning(f"Could not close YouTube window: {e}")
+            return "Could not close YouTube automatically, Boss."
+
     async def search_google(self, query: str) -> str:
         """Searches Google and opens the results directly in Chrome."""
         q = query.strip()

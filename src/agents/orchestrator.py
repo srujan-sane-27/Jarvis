@@ -233,11 +233,25 @@ class JarvisOrchestrator(BaseAgent):
                 "unlocked": True
             }
 
+        # Exit / Close YouTube
+        if any(w in lower for w in ["exit youtube", "close youtube", "quit youtube", "stop youtube"]):
+            res = await chrome_tool.close_youtube()
+            return {
+                "reply": f"🎬 **YouTube Hub**:\n{res}",
+                "voice_reply": res,
+                "unlocked": True
+            }
+
         # YouTube & Media Commands (matches "youtube", "player youtube video", "play video", "watch youtube", etc.)
         if "youtube" in lower or any(w in lower for w in ["play song", "play music", "play a song", "play track", "play video", "player youtube", "play youtube", "watch video", "show video"]) or lower.startswith("play ") or lower.startswith("player "):
-            y_query = re.sub(r"^(so\s+)?(can\s+you\s+)?(please\s+)?(open\s+|launch\s+|play\s+|player\s+|watch\s+|show\s+)?(a\s+)?(youtube\s+video\s+of\s+|youtube\s+video\s+|youtube\s+song\s+of\s+|youtube\s+|video\s+of\s+|song\s+for\s+me\s+right\s+now|song\s+for\s+me|song\s+of\s+|song\s+|music\s+of\s+|music\s+|track\s+of\s+|track\s+)?(\s+called|\s+named|\s+of)?", "", lower).strip()
+            y_query = re.sub(r"^(so\s+)?(can\s+you\s+)?(please\s+)?(open\s+|start\s+|launch\s+|play\s+|player\s+|watch\s+|show\s+)?(a\s+)?(youtube\s+video\s+of\s+|youtube\s+video\s+|youtube\s+song\s+of\s+|youtube\s+|video\s+of\s+|song\s+for\s+me\s+right\s+now|song\s+for\s+me|song\s+of\s+|song\s+|music\s+of\s+|music\s+|track\s+of\s+|track\s+)?(\s+called|\s+named|\s+of)?", "", lower).strip()
             if not y_query or y_query in ["youtube", "video", "song", "music"]:
-                y_query = "trending music"
+                res = await chrome_tool.launch_chrome_url("https://www.youtube.com")
+                return {
+                    "reply": f"🎬 **YouTube Hub**:\n{res}",
+                    "voice_reply": "Opening YouTube in Chrome for you, Boss.",
+                    "unlocked": True
+                }
             res = await chrome_tool.search_youtube(y_query)
             return {
                 "reply": f"🎬 **YouTube Hub**:\n{res}",
