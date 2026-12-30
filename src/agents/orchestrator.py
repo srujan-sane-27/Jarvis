@@ -11,7 +11,6 @@ from src.tools.mail_tool import mail_tool
 from src.tools.chrome_tool import chrome_tool
 from src.tools.news_tool import news_tool
 from src.tools.system_tool import system_tool
-from src.database.memory import memory_store
 
 logger = logging.getLogger("jarvis.orchestrator")
 
@@ -129,25 +128,13 @@ class JarvisOrchestrator(BaseAgent):
                 new_code = match.group(1).strip()
                 success, msg = security_manager.update_passcode(new_code)
                 return {
-                    "reply": f"🔒 **Security Passcode Updated**\n{msg}\nSaved to `.env` as `JARVIS_SECRET_CODE`.",
-                    "voice_reply": f"Voice security code has been updated to {new_code}.",
+                    "reply": f"🔒 **Security Passcode Updated**\n{msg}\nSaved hash to `.env` as `JARVIS_PASSCODE_HASH`.",
+                    "voice_reply": "Voice security code has been updated.",
                     "unlocked": True
                 }
             return {
                 "reply": "Please specify the new passcode. Example: `change passcode to iron man` or `set passcode to alpha 7`.",
                 "voice_reply": "Please specify the new passcode to apply.",
-                "unlocked": True
-            }
-
-        # Check current security code status (when unlocked)
-        if any(w in lower for w in ["what is the password", "what is the passcode", "what is my security code", "current passcode"]):
-            return {
-                "reply": (
-                    f"🔒 **Security Code Configuration**\n"
-                    f"Current voice security code: `{security_manager.settings.JARVIS_SECRET_CODE}`\n"
-                    f"To change it, say or type: `change passcode to <your-phrase>` or edit `.env`."
-                ),
-                "voice_reply": f"Your voice security code is currently set to {security_manager.settings.JARVIS_SECRET_CODE}.",
                 "unlocked": True
             }
 
@@ -317,7 +304,7 @@ class JarvisOrchestrator(BaseAgent):
                 "Keep explanations crisp and actionable."
             )
             # Prioritize top ultra-lightweight flash-lite models with rapid fallback
-            candidate_models = [self.settings.GEMINI_MODEL, "gemini-3.5-flash-lite"]
+            candidate_models = [self.settings.GEMINI_MODEL, self.settings.GEMINI_FALLBACK_MODEL]
             unique_models = [m for m in candidate_models if m][:2]
 
             for model_name in unique_models:

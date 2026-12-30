@@ -1,8 +1,9 @@
 import os
+import sys
 import subprocess
 import logging
 import psutil
-from src.tools.base import BaseTool
+from src.tools.base import BaseTool, require_authorization
 
 logger = logging.getLogger("jarvis.tools.system")
 
@@ -14,15 +15,12 @@ class SystemTool(BaseTool):
     description = "Inspect system health (CPU, RAM, Battery, Disk) or launch desktop applications."
 
     KNOWN_APPS = {
-        "notepad": "notepad.exe",
-        "calculator": "calc.exe",
-        "calc": "calc.exe",
-        "explorer": "explorer.exe",
-        "chrome": "chrome.exe",
-        "cmd": "cmd.exe",
-        "terminal": "wt.exe",
-        "vscode": "code",
-        "code": "code"
+        "notepad": ["notepad.exe"],
+        "calculator": ["calc.exe"],
+        "calc": ["calc.exe"],
+        "explorer": ["explorer.exe"],
+        "vscode": ["code"],
+        "code": ["code"],
     }
 
     async def get_system_telemetry(self) -> str:
@@ -36,7 +34,7 @@ class SystemTool(BaseTool):
             # Host OS Overall Metrics
             sys_cpu = psutil.cpu_percent(interval=None)
             ram = psutil.virtual_memory()
-            disk = psutil.disk_usage("C:\\")
+            disk = psutil.disk_usage(os.path.abspath(os.sep))
 
             battery_info = "Desktop / AC Connected"
             battery = psutil.sensors_battery()
@@ -57,13 +55,17 @@ class SystemTool(BaseTool):
             logger.error(f"Telemetry error: {e}")
             return f"System telemetry query failed: {str(e)}"
 
+    @require_authorization
     async def open_application(self, app_name: str) -> str:
-        """Launches a desktop application."""
-        clean_name = app_name.lower().strip()
-        executable = self.KNOWN_APPS.get(clean_name, clean_name)
+        """Launches an allow-listed desktop application without shell execution."""
+        if sys.platform != "win32":
+            return "Desktop launch is only supported on Windows."
+        cmd = self.KNOWN_APPS.get(app_name.lower().strip())
+        if not cmd:
+            return f"'{app_name}' is not on the allow-list."
 
         try:
-            subprocess.Popen(executable, shell=True)
+            subprocess.Popen(cmd)
             return f"Successfully initiated launch sequence for '{app_name}'."
         except Exception as e:
             logger.error(f"Error launching {app_name}: {e}")

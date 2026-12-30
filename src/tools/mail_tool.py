@@ -48,7 +48,7 @@ class MailTool(BaseTool):
         if not settings.EMAIL_APP_PASSWORD:
             return (
                 "Mail access notice: EMAIL_APP_PASSWORD is not configured in .env. "
-                "To enable live inbox reading for sanesrujan84@gmail.com, generate a Google App Password "
+                f"To enable live inbox reading for {self.settings.EMAIL_USER or 'your configured email'}, generate a Google App Password "
                 "at https://myaccount.google.com/apppasswords and add it to your .env file."
             )
 
@@ -96,7 +96,7 @@ class MailTool(BaseTool):
         if not self.settings.EMAIL_APP_PASSWORD:
             return (
                 "Mail dispatch error: EMAIL_APP_PASSWORD not configured in .env. "
-                "Please configure an App Password for sanesrujan84@gmail.com to send emails."
+                f"Please configure an App Password for {self.settings.EMAIL_USER or 'your configured email'} to send emails."
             )
 
         try:

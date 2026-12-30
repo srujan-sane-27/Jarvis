@@ -15,9 +15,10 @@ class Settings(BaseSettings):
     # Google Gemini API
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_FALLBACK_MODEL: str = "gemini-flash-lite-latest"
 
     # Security & Voice Passcode Authorization
-    JARVIS_SECRET_CODE: str = "omega-protocol-9"
+    JARVIS_PASSCODE_HASH: str = ""
     SESSION_TIMEOUT_MINUTES: int = 10
 
     # Voice Engine (Edge-TTS)
@@ -26,7 +27,7 @@ class Settings(BaseSettings):
     TTS_PITCH: str = "+0Hz"
 
     # Mail Automation (Dedicated Agent Account)
-    EMAIL_USER: str = "sanesrujan84@gmail.com"
+    EMAIL_USER: str = ""
     EMAIL_APP_PASSWORD: str = ""
     EMAIL_IMAP_SERVER: str = "imap.gmail.com"
     EMAIL_IMAP_PORT: int = 993

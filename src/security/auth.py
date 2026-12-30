@@ -3,6 +3,7 @@ import re
 import time
 import logging
 from typing import Optional
+import bcrypt
 from src.config import get_settings
 
 logger = logging.getLogger("jarvis.security")
@@ -75,25 +76,17 @@ class SecurityManager:
         if is_locked:
             return False, f"Security lockout active. Try again in {remaining} seconds."
 
-        expected = self._normalize_phrase(self.settings.JARVIS_SECRET_CODE)
+        if not self.settings.JARVIS_PASSCODE_HASH:
+            return False, "Passcode hash is not configured. Run scripts/hash_passcode.py and set JARVIS_PASSCODE_HASH."
+
         received = self._normalize_phrase(candidate)
-
-        # Fuzzy & phonetic matching for voice accuracy:
-        import difflib
-        ratio = difflib.SequenceMatcher(None, expected, received).ratio()
-        
-        # Check direct substring, ratio >= 0.72, or key token overlap
-        expected_tokens = set(expected.split())
-        received_tokens = set(received.split())
-        token_overlap = len(expected_tokens.intersection(received_tokens)) / max(len(expected_tokens), 1)
-
-        is_match = (
-            expected in received
-            or received == expected
-            or ratio >= 0.72
-            or token_overlap >= 0.66
-            or ("omega" in received and ("9" in received or "nine" in received or "protocol" in received))
-        )
+        try:
+            is_match = bcrypt.checkpw(
+                received.encode(), self.settings.JARVIS_PASSCODE_HASH.encode()
+            )
+        except ValueError:
+            logger.error("Invalid JARVIS_PASSCODE_HASH format.")
+            is_match = False
 
         if is_match:
             self.is_unlocked = True
@@ -112,19 +105,20 @@ class SecurityManager:
 
         remaining_tries = self.max_failed_attempts - self.failed_attempts
         return False, (
-            f"Authorization failed. Incorrect passcode '{candidate}'. "
+            f"Authorization failed. Incorrect passcode. "
             f"{remaining_tries} attempt(s) remaining."
         )
 
     def update_passcode(self, new_code: str) -> tuple[bool, str]:
-        """Updates the security passcode in memory and saves to .env."""
-        cleaned = new_code.strip()
+        """Updates the security passcode hash in memory and saves to .env."""
+        cleaned = self._normalize_phrase(new_code)
         if len(cleaned) < 3:
             return False, "Passcode must be at least 3 characters long."
 
-        self.settings.JARVIS_SECRET_CODE = cleaned
-        update_env_var("JARVIS_SECRET_CODE", cleaned)
-        return True, f"Security passcode successfully updated to '{cleaned}'."
+        hashed = bcrypt.hashpw(cleaned.encode(), bcrypt.gensalt()).decode()
+        self.settings.JARVIS_PASSCODE_HASH = hashed
+        update_env_var("JARVIS_PASSCODE_HASH", hashed)
+        return True, "Security passcode successfully updated."
 
     def reset_lockout(self):
         """Resets lockout cooldown and failed attempt counter."""

@@ -14,7 +14,7 @@ def require_authorization(func: Callable):
             logger.warning(f"Unauthorized attempt to execute {func.__name__}")
             return (
                 "ACTION_DENIED: High-privilege command requires voice authorization. "
-                "Please speak your Voice Passcode (e.g., 'Authorize: <code\>') to proceed."
+                "Please speak your Voice Passcode (e.g., 'Authorize: <code>') to proceed."
             )
         return await func(*args, **kwargs)
     return wrapper

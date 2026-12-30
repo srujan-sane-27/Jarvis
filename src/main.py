@@ -2,7 +2,7 @@ import os
 import json
 import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, UploadFile, File
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, UploadFile, File, Depends, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
@@ -91,21 +91,26 @@ async def get_status():
     }
 
 
-@app.post("/api/security/set-passcode")
+def require_unlocked():
+    if not security_manager.is_session_active():
+        raise HTTPException(status_code=401, detail="System locked")
+
+
+@app.post("/api/security/set-passcode", dependencies=[Depends(require_unlocked)])
 async def set_passcode(req: PasscodeUpdateRequest):
-    """Updates the voice security code in memory and persists to .env."""
+    """Updates the voice security code in memory and persists its hash to .env."""
     success, msg = security_manager.update_passcode(req.new_code)
-    return {"success": success, "message": msg, "passcode": req.new_code if success else ""}
+    return {"success": success, "message": msg}
 
 
-@app.post("/api/security/reset-lockout")
+@app.post("/api/security/reset-lockout", dependencies=[Depends(require_unlocked)])
 async def reset_lockout():
     """Manually resets the lockout cooldown."""
     security_manager.reset_lockout()
     return {"success": True, "message": "Security lockout reset."}
 
 
-@app.post("/api/config/set-email-password")
+@app.post("/api/config/set-email-password", dependencies=[Depends(require_unlocked)])
 async def set_email_password_endpoint(req: EmailPasswordRequest):
     """Updates the Gmail App Password in .env and refreshes mail manager."""
     pwd = req.password.strip().replace(" ", "")
