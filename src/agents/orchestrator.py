@@ -142,6 +142,9 @@ class JarvisOrchestrator(BaseAgent):
 
         # Telemetry / Hardware check
         if any(w in lower for w in ["system status", "telemetry", "cpu", "battery", "hardware", "diagnostics"]):
+            if not self.settings.DESKTOP_TOOLS_ENABLED:
+                msg = "Local laptop telemetry and system access are disabled for privacy, Boss."
+                return {"reply": msg, "voice_reply": msg, "unlocked": True}
             telemetry = await system_tool.get_system_telemetry()
             return {
                 "reply": telemetry,
@@ -274,6 +277,9 @@ class JarvisOrchestrator(BaseAgent):
 
             # Check local desktop apps
             if app_target in ["notepad", "calc", "calculator", "explorer", "code", "vscode", "chrome", "terminal", "cmd"]:
+                if not self.settings.DESKTOP_TOOLS_ENABLED:
+                    msg = "Local laptop application launching is disabled for privacy, Boss."
+                    return {"reply": msg, "voice_reply": msg, "unlocked": True}
                 res = await system_tool.open_application(app_target)
                 return {
                     "reply": res,
@@ -296,14 +302,57 @@ class JarvisOrchestrator(BaseAgent):
             self._init_gemini()
 
         if self._gemini_client:
+            from google.genai import types
+
             system_instruction = (
                 "You are JARVIS (Just A Rather Very Intelligent System), the sophisticated, loyal, "
                 "and witty AI assistant created for Srujan. "
                 "Your responses must be articulate, confident, and direct. "
                 "Address the user politely as 'Boss' or 'Sir'. "
-                "Keep explanations crisp and actionable."
+                "Keep explanations crisp and actionable. "
+                "Use the provided tools whenever the user asks for live weather, news, web search, "
+                "or unread emails. You do NOT have access to local laptop files or apps."
             )
-            # Prioritize top ultra-lightweight flash-lite models with rapid fallback
+
+            tool_declarations = types.Tool(
+                function_declarations=[
+                    types.FunctionDeclaration(
+                        name="get_weather",
+                        description="Get current weather for a city.",
+                        parameters=types.Schema(
+                            type="OBJECT",
+                            properties={"city": types.Schema(type="STRING", description="City name")},
+                            required=["city"],
+                        ),
+                    ),
+                    types.FunctionDeclaration(
+                        name="get_news",
+                        description="Get latest headlines for a category (general, tech, business, world).",
+                        parameters=types.Schema(
+                            type="OBJECT",
+                            properties={"category": types.Schema(type="STRING", description="News category")},
+                        ),
+                    ),
+                    types.FunctionDeclaration(
+                        name="web_search",
+                        description="Search the live web for information.",
+                        parameters=types.Schema(
+                            type="OBJECT",
+                            properties={"query": types.Schema(type="STRING", description="Search query")},
+                            required=["query"],
+                        ),
+                    ),
+                    types.FunctionDeclaration(
+                        name="check_unread_emails",
+                        description="Fetch and summarize unread emails from the configured inbox.",
+                        parameters=types.Schema(
+                            type="OBJECT",
+                            properties={"limit": types.Schema(type="INTEGER", description="Max emails to fetch")},
+                        ),
+                    ),
+                ]
+            )
+
             candidate_models = [self.settings.GEMINI_MODEL, self.settings.GEMINI_FALLBACK_MODEL]
             unique_models = [m for m in candidate_models if m][:2]
 
@@ -313,14 +362,49 @@ class JarvisOrchestrator(BaseAgent):
                         return self._gemini_client.models.generate_content(
                             model=model_name,
                             contents=clean_text,
-                            config={
-                                "system_instruction": system_instruction,
-                                "max_output_tokens": 150,
-                                "temperature": 0.6
-                            }
+                            config=types.GenerateContentConfig(
+                                system_instruction=system_instruction,
+                                tools=[tool_declarations],
+                                max_output_tokens=250,
+                                temperature=0.6,
+                            ),
                         )
-                    response = await asyncio.wait_for(asyncio.to_thread(_call), timeout=3.5)
-                    llm_reply = response.text or "I processed your request, Boss."
+
+                    response = await asyncio.wait_for(asyncio.to_thread(_call), timeout=8.0)
+
+                    # Execute tool if Gemini requested a function call
+                    if getattr(response, "function_calls", None):
+                        fc = response.function_calls[0]
+                        args = dict(fc.args or {})
+                        tool_result = ""
+                        if fc.name == "get_weather":
+                            tool_result = await news_tool.get_weather(args.get("city", "London"))
+                        elif fc.name == "get_news":
+                            tool_result = await news_tool.get_top_headlines(args.get("category", "tech"))
+                        elif fc.name == "web_search":
+                            tool_result = await chrome_tool.search_web(args.get("query", clean_text))
+                        elif fc.name == "check_unread_emails":
+                            tool_result = await mail_tool.fetch_unread_emails(limit=int(args.get("limit", 5)))
+
+                        def _followup():
+                            return self._gemini_client.models.generate_content(
+                                model=model_name,
+                                contents=[
+                                    clean_text,
+                                    f"Tool '{fc.name}' returned:\n{tool_result}\n\nSummarize this clearly for the user.",
+                                ],
+                                config=types.GenerateContentConfig(
+                                    system_instruction=system_instruction,
+                                    max_output_tokens=250,
+                                    temperature=0.5,
+                                ),
+                            )
+
+                        final_resp = await asyncio.wait_for(asyncio.to_thread(_followup), timeout=8.0)
+                        llm_reply = final_resp.text or tool_result or "I processed your request, Boss."
+                    else:
+                        llm_reply = response.text or "I processed your request, Boss."
+
                     clean_voice = re.sub(r"[*_#`]", "", llm_reply).strip()
                     if len(clean_voice) > 220:
                         clean_voice = clean_voice[:217] + "..."
